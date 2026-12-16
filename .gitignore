@@ -1,4 +1,5 @@
 .env
 config/database.local.php
+config/jwt.local.php
 /vendor/
 *.log
