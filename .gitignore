@@ -3,3 +3,6 @@ config/database.local.php
 config/jwt.local.php
 /vendor/
 *.log
+# Konfigurasi IDE
+/.idea/
+*.iml
