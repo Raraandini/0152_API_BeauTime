@@ -1,8 +1,12 @@
+
 <?php
+
+date_default_timezone_set('Asia/Jakarta');
 
 $configPath = __DIR__ . '/database.local.php';
 
 try {
+
     if (!is_file($configPath)) {
         throw new RuntimeException(
             'Konfigurasi database belum tersedia'
@@ -37,15 +41,20 @@ try {
         false
     );
 
+    // Mengatur zona waktu database ke WIB
+    $pdo->exec("SET time_zone = '+07:00'");
+
 } catch (Throwable $e) {
+
     error_log($e->getMessage());
 
     http_response_code(500);
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     echo json_encode([
         'success' => false,
-        'message' => 'Koneksi database gagal'
+        'message' => 'Koneksi database gagal',
+        'data' => null
     ]);
 
     exit;
