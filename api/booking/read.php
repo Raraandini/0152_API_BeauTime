@@ -1,20 +1,34 @@
-
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 
+// Memastikan method GET
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    sendResponse(405, false, 'Method tidak diizinkan');
+    header('Allow: GET');
+
+    sendResponse(
+        405,
+        false,
+        'Method tidak diizinkan'
+    );
 }
 
+// Memeriksa autentikasi pengguna
 $user = requireAuth();
 
 try {
 
+    // Mengambil data reservasi beserta informasi terkait
     $sql = "SELECT
-                b.*,
+                b.id_booking,
+                b.id_user,
+                b.id_layanan,
+                b.id_jadwal,
+                b.nomor_antrean,
+                b.status_booking,
+                b.created_at,
                 u.nama AS nama_pelanggan,
                 l.nama_layanan,
                 l.harga,
@@ -32,20 +46,27 @@ try {
 
     $params = [];
 
+    // Pelanggan hanya dapat melihat reservasi miliknya
     if ($user['role'] !== 'admin') {
+
         $sql .= " WHERE b.id_user = ?";
+
         $params[] = $user['id_user'];
     }
 
+    // Mengurutkan riwayat reservasi dari yang terbaru
     $sql .= " ORDER BY b.created_at DESC,
                        b.id_booking DESC";
 
+    // Menjalankan query menggunakan prepared statement
     $stmt = $pdo->prepare($sql);
 
     $stmt->execute($params);
 
+    // Mengambil seluruh hasil reservasi
     $booking = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+    // Mengirim respons daftar reservasi
     sendResponse(
         200,
         true,
@@ -55,8 +76,10 @@ try {
 
 } catch (Throwable $e) {
 
+    // Mencatat kesalahan pada log server
     error_log($e->getMessage());
 
+    // Mengirim respons kesalahan server
     sendResponse(
         500,
         false,

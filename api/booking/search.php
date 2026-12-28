@@ -1,28 +1,51 @@
-
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 
+// Memastikan method GET
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    sendResponse(405, false, 'Method tidak diizinkan');
+    header('Allow: GET');
+
+    sendResponse(
+        405,
+        false,
+        'Method tidak diizinkan'
+    );
 }
 
+// Memeriksa autentikasi pengguna
 $user = requireAuth();
 
+// Mengambil kata kunci pencarian
 $keyword = $_GET['keyword'] ?? '';
 
-if (!is_string($keyword) || trim($keyword) === '') {
-    sendResponse(400, false, 'Kata kunci wajib diisi');
+// Validasi kata kunci pencarian
+if (
+    !is_string($keyword) ||
+    trim($keyword) === ''
+) {
+    sendResponse(
+        400,
+        false,
+        'Kata kunci wajib diisi'
+    );
 }
 
-$keyword = '%' . trim($keyword) . '%';
+$keyword = trim($keyword);
 
 try {
 
+    // Mengambil data reservasi berdasarkan kata kunci
     $sql = "SELECT
-                b.*,
+                b.id_booking,
+                b.id_user,
+                b.id_layanan,
+                b.id_jadwal,
+                b.nomor_antrean,
+                b.status_booking,
+                b.created_at,
                 u.nama AS nama_pelanggan,
                 l.nama_layanan,
                 l.harga,
@@ -38,12 +61,13 @@ try {
             JOIN jadwal_tersedia j
                 ON b.id_jadwal = j.id_jadwal
             WHERE (
-                b.nomor_antrean LIKE ?
-                OR u.nama LIKE ?
-                OR l.nama_layanan LIKE ?
-                OR b.status_booking LIKE ?
+                LOCATE(?, b.nomor_antrean) > 0
+                OR LOCATE(?, u.nama) > 0
+                OR LOCATE(?, l.nama_layanan) > 0
+                OR LOCATE(?, b.status_booking) > 0
             )";
 
+    // Menyiapkan parameter pencarian
     $params = [
         $keyword,
         $keyword,
@@ -51,20 +75,27 @@ try {
         $keyword
     ];
 
+    // Pelanggan hanya dapat mencari riwayat miliknya
     if ($user['role'] !== 'admin') {
+
         $sql .= " AND b.id_user = ?";
+
         $params[] = $user['id_user'];
     }
 
+    // Mengurutkan hasil pencarian dari reservasi terbaru
     $sql .= " ORDER BY b.created_at DESC,
                        b.id_booking DESC";
 
+    // Menjalankan query menggunakan prepared statement
     $stmt = $pdo->prepare($sql);
 
     $stmt->execute($params);
 
+    // Mengambil seluruh hasil pencarian
     $booking = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+    // Mengirim respons hasil pencarian
     sendResponse(
         200,
         true,
@@ -74,8 +105,10 @@ try {
 
 } catch (Throwable $e) {
 
+    // Mencatat kesalahan pada log server
     error_log($e->getMessage());
 
+    // Mengirim respons kesalahan server
     sendResponse(
         500,
         false,

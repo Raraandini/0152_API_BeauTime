@@ -1,29 +1,48 @@
-
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
+require_once __DIR__ . '/../../helpers/validation.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 
+// Memastikan method GET
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    sendResponse(405, false, 'Method tidak diizinkan');
+    header('Allow: GET');
+
+    sendResponse(
+        405,
+        false,
+        'Method tidak diizinkan'
+    );
 }
 
+// Memeriksa autentikasi pengguna
 $user = requireAuth();
 
-$id = filter_var(
-    $_GET['id_booking'] ?? null,
-    FILTER_VALIDATE_INT
+// Mengambil dan memvalidasi ID reservasi
+$idBooking = positiveInt(
+    $_GET['id_booking'] ?? null
 );
 
-if (!$id || $id < 1) {
-    sendResponse(400, false, 'ID reservasi tidak valid');
+if ($idBooking === null) {
+    sendResponse(
+        400,
+        false,
+        'ID reservasi tidak valid'
+    );
 }
 
 try {
 
+    // Mengambil detail reservasi beserta informasi terkait
     $sql = "SELECT
-                b.*,
+                b.id_booking,
+                b.id_user,
+                b.id_layanan,
+                b.id_jadwal,
+                b.nomor_antrean,
+                b.status_booking,
+                b.created_at,
                 u.nama AS nama_pelanggan,
                 u.no_hp,
                 l.nama_layanan,
@@ -42,19 +61,25 @@ try {
                 ON b.id_jadwal = j.id_jadwal
             WHERE b.id_booking = ?";
 
-    $params = [$id];
+    $params = [$idBooking];
 
+    // Pelanggan hanya dapat melihat reservasi miliknya
     if ($user['role'] !== 'admin') {
+
         $sql .= " AND b.id_user = ?";
+
         $params[] = $user['id_user'];
     }
 
+    // Menjalankan query menggunakan prepared statement
     $stmt = $pdo->prepare($sql);
 
     $stmt->execute($params);
 
+    // Mengambil satu data reservasi
     $booking = $stmt->fetch(PDO::FETCH_ASSOC);
 
+    // Memeriksa keberadaan reservasi
     if (!$booking) {
         sendResponse(
             404,
@@ -63,6 +88,7 @@ try {
         );
     }
 
+    // Mengirim respons detail reservasi
     sendResponse(
         200,
         true,
@@ -72,8 +98,10 @@ try {
 
 } catch (Throwable $e) {
 
+    // Mencatat kesalahan pada log server
     error_log($e->getMessage());
 
+    // Mengirim respons kesalahan server
     sendResponse(
         500,
         false,
