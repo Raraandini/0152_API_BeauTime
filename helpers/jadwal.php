@@ -12,11 +12,13 @@ function daftarSlot(
     $syarat = [];
     $params = [];
 
+    // Memeriksa jadwal yang belum dimulai
     $waktu = "TIMESTAMP(
         j.tanggal,
         j.jam_mulai
     ) > NOW()";
 
+    // Memeriksa ketersediaan slot jadwal
     $tersedia = "j.status_tersedia = 1
                  AND $waktu
                  AND NOT EXISTS (
@@ -26,7 +28,7 @@ function daftarSlot(
                     AND b.status_booking <> 'Dibatalkan'
                  )";
 
-    // Detail jadwal berdasarkan ID
+    // Mengambil detail jadwal berdasarkan ID
     if ($mode === 'detail') {
 
         $syarat[] = "j.id_jadwal = ?";
@@ -36,7 +38,7 @@ function daftarSlot(
         );
     }
 
-    // Pencarian berdasarkan tanggal
+    // Pencarian jadwal berdasarkan tanggal
     if ($mode === 'search') {
 
         $syarat[] = "j.tanggal = ?";
@@ -46,41 +48,51 @@ function daftarSlot(
         );
     }
 
-    // Pelanggan melihat jadwal mendatang
-    if ($user['role'] === 'pelanggan') {
+    // Pemilihan jam reservasi oleh pelanggan
+    $pilihJam = $mode === 'search'
+        && $user['role'] === 'pelanggan';
+
+    // Validasi parameter filter ketersediaan
+    $filter = array_key_exists('tersedia_saja', $data)
+        ? statusSlot($data['tersedia_saja'])
+        : 0;
+
+    $bisaDipesan = $tersedia;
+
+    // Menampilkan slot yang masih dapat dipesan
+    if ($pilihJam || $filter) {
+
+        $syarat[] = $tersedia;
+
+        // Seluruh jadwal sudah lolos filter ketersediaan
+        $bisaDipesan = '1';
+
+    } elseif ($user['role'] === 'pelanggan') {
+
+        // Pelanggan hanya melihat jadwal mendatang
         $syarat[] = $waktu;
     }
 
-    // Pencarian pelanggan hanya menampilkan slot tersedia
-    $filter = $mode === 'search'
-        && $user['role'] === 'pelanggan';
-
-    if (array_key_exists('tersedia_saja', $data)) {
-        $filter = statusSlot(
-            $data['tersedia_saja']
-        );
-    }
-
-    if ($filter) {
-        $syarat[] = $tersedia;
-    }
-
+    // Mengambil data jadwal operasional
     $sql = "SELECT
                 j.id_jadwal,
                 j.tanggal,
                 j.jam_mulai,
                 j.jam_selesai,
                 j.status_tersedia,
-                ($tersedia) AS bisa_dipesan
+                ($bisaDipesan) AS bisa_dipesan
             FROM jadwal_tersedia j";
 
+    // Menambahkan kondisi pencarian
     if ($syarat) {
+
         $sql .= " WHERE " . implode(
             " AND ",
             $syarat
         );
     }
 
+    // Mengurutkan jadwal berdasarkan tanggal dan jam
     $sql .= " ORDER BY
                 j.tanggal ASC,
                 j.jam_mulai ASC,
@@ -90,9 +102,11 @@ function daftarSlot(
 
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+    // Menyesuaikan tipe data respons
     foreach ($rows as &$row) {
 
-        $row['id_jadwal'] = (int) $row['id_jadwal'];
+        $row['id_jadwal'] =
+            (int) $row['id_jadwal'];
 
         $row['status_tersedia'] =
             (int) $row['status_tersedia'];
@@ -103,8 +117,12 @@ function daftarSlot(
 
     unset($row);
 
+    // Memeriksa keberadaan detail jadwal
     if ($mode === 'detail' && !$rows) {
-        tolak(404, 'Jadwal tidak ditemukan');
+        tolak(
+            404,
+            'Jadwal tidak ditemukan'
+        );
     }
 
     return [
@@ -114,7 +132,7 @@ function daftarSlot(
     ];
 }
 
-// Menambah dan memperbarui jadwal
+// Menambah dan memperbarui jadwal operasional
 function simpanSlot(
     array $data,
     bool $edit
@@ -122,18 +140,22 @@ function simpanSlot(
 
     global $pdo;
 
+    // Validasi ID untuk pembaruan jadwal
     $id = $edit
         ? idPositif($data['id_jadwal'] ?? null)
         : 0;
 
+    // Mengambil data jadwal sebelumnya
     $lama = $edit
         ? ambilSlot($id)
         : [];
 
+    // Menggabungkan data baru dan data sebelumnya
     $isi = $data + $lama + [
         'status_tersedia' => 1
     ];
 
+    // Validasi tanggal jadwal
     $tanggal = tanggalValid(
         $isi['tanggal'] ?? null
     );
@@ -141,6 +163,7 @@ function simpanSlot(
     $jamMulai = $isi['jam_mulai'] ?? '';
     $jamSelesai = $isi['jam_selesai'] ?? '';
 
+    // Validasi status ketersediaan jadwal
     $status = statusSlot(
         $isi['status_tersedia']
     );
@@ -162,14 +185,16 @@ function simpanSlot(
         }
     }
 
-    // Validasi jam selesai
+    // Validasi jam selesai sesuai FR-JDW-006
     if ($jamSelesai <= $jamMulai) {
+
         tolak(
             400,
             'Jam selesai harus setelah jam mulai'
         );
     }
 
+    // Validasi pembaruan jadwal
     if ($edit) {
 
         $kolom = [
@@ -179,6 +204,7 @@ function simpanSlot(
             'status_tersedia'
         ];
 
+        // Memastikan terdapat data yang diperbarui
         if (!array_intersect(
             $kolom,
             array_keys($data)
@@ -189,6 +215,7 @@ function simpanSlot(
             );
         }
 
+        // Memeriksa perubahan tanggal dan waktu
         $pindah = [
             $tanggal,
             $jamMulai,
@@ -199,8 +226,9 @@ function simpanSlot(
             $lama['jam_selesai']
         ];
 
-        // Menjaga data riwayat reservasi
+        // Melindungi riwayat reservasi pelanggan
         if (adaBooking($id, $pindah)) {
+
             tolak(
                 409,
                 'Perubahan bertentangan dengan reservasi atau riwayat jadwal'
@@ -208,20 +236,24 @@ function simpanSlot(
         }
     }
 
-    // Validasi jadwal mendatang
+    // Memastikan jadwal berada di waktu mendatang
     $stmt = kueri(
         "SELECT TIMESTAMP(?, ?) > NOW()",
-        [$tanggal, $jamMulai]
+        [
+            $tanggal,
+            $jamMulai
+        ]
     );
 
     if (!$stmt->fetchColumn()) {
+
         tolak(
             400,
             'Jadwal harus berada di waktu mendatang'
         );
     }
 
-    // Mencegah jadwal bertabrakan
+    // Mencegah benturan jadwal operasional
     $stmt = kueri(
         "SELECT id_jadwal
          FROM jadwal_tersedia
@@ -240,6 +272,7 @@ function simpanSlot(
     );
 
     if ($stmt->fetchColumn()) {
+
         tolak(
             409,
             'Jadwal bertabrakan dengan slot lain'
@@ -248,6 +281,7 @@ function simpanSlot(
 
     if ($edit) {
 
+        // Memperbarui jadwal operasional
         kueri(
             "UPDATE jadwal_tersedia
              SET tanggal = ?,
@@ -266,6 +300,7 @@ function simpanSlot(
 
     } else {
 
+        // Menambahkan jadwal operasional
         kueri(
             "INSERT INTO jadwal_tersedia
              (
@@ -283,9 +318,11 @@ function simpanSlot(
             ]
         );
 
+        // Mengambil ID jadwal yang baru ditambahkan
         $id = (int) $pdo->lastInsertId();
     }
 
+    // Mengembalikan data jadwal
     return [
         $edit ? 200 : 201,
         $edit
