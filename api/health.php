@@ -1,10 +1,13 @@
-
 <?php
 
 require_once __DIR__ . '/../helpers/response.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    sendResponse(405, false, 'Method tidak diizinkan');
+    sendResponse(
+        405,
+        false,
+        'Method tidak diizinkan'
+    );
 }
 
 require_once __DIR__ . '/../config/database.php';
