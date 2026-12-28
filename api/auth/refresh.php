@@ -4,24 +4,41 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
 
+// Validasi metode HTTP
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendResponse(405, false, 'Method tidak diizinkan');
+    sendResponse(
+        405,
+        false,
+        'Method tidak diizinkan'
+    );
 }
 
+// Mengambil data JSON
 $data = getJsonInput();
 
 $refreshToken = $data['refresh_token'] ?? '';
 
-if (!is_string($refreshToken) || trim($refreshToken) === '') {
-    sendResponse(400, false, 'Refresh token wajib diisi');
+// Validasi input refresh token
+if (
+    !is_string($refreshToken) ||
+    trim($refreshToken) === ''
+) {
+    sendResponse(
+        400,
+        false,
+        'Refresh token wajib diisi'
+    );
 }
 
 try {
 
-    // Validasi refresh token
-    $payload = verifyJwt($refreshToken, 'refresh');
+    // Memverifikasi refresh token
+    $payload = verifyJwt(
+        $refreshToken,
+        'refresh'
+    );
 
-    if ($payload === false || empty($payload['id_user'])) {
+    if ($payload === false) {
         sendResponse(
             401,
             false,
@@ -29,21 +46,28 @@ try {
         );
     }
 
-    // Mencari data pengguna
+    // Mengambil data pengguna
     $stmt = $pdo->prepare(
-        "SELECT * FROM `user` WHERE id_user = ?"
+        "SELECT id_user, email, role, refresh_token
+         FROM `user`
+         WHERE id_user = ?"
     );
 
-    $stmt->execute([$payload['id_user']]);
+    $stmt->execute([
+        $payload['id_user']
+    ]);
 
-    $user = $stmt->fetch();
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    $oldTokenHash = hash('sha256', $refreshToken);
+    $oldTokenHash = hash(
+        'sha256',
+        $refreshToken
+    );
 
     // Memeriksa refresh token di database
     if (
         !$user ||
-        empty($user['refresh_token']) ||
+        !is_string($user['refresh_token']) ||
         !hash_equals(
             $user['refresh_token'],
             $oldTokenHash
@@ -56,21 +80,11 @@ try {
         );
     }
 
-    // Membuat access token baru
-    $newAccessToken = generateJwt([
-        'id_user' => (int) $user['id_user'],
-        'email' => $user['email'],
-        'role' => $user['role'],
-        'type' => 'access'
-    ]);
-
-    // Membuat refresh token baru
-    $newRefreshToken = generateJwt([
-        'id_user' => (int) $user['id_user'],
-        'type' => 'refresh'
-    ]);
+    // Membuat pasangan token baru
+    $tokens = createTokenPair($user);
 
     // Mengganti hash refresh token lama
+    // Hanya satu permintaan dapat menukar token lama
     $stmt = $pdo->prepare(
         "UPDATE `user`
          SET refresh_token = ?
@@ -79,11 +93,12 @@ try {
     );
 
     $stmt->execute([
-        hash('sha256', $newRefreshToken),
+        hash('sha256', $tokens['refresh_token']),
         $user['id_user'],
         $oldTokenHash
     ]);
 
+    // Memastikan token berhasil diperbarui
     if ($stmt->rowCount() !== 1) {
         sendResponse(
             401,
@@ -96,10 +111,7 @@ try {
         200,
         true,
         'Token berhasil diperbarui',
-        [
-            'access_token' => $newAccessToken,
-            'refresh_token' => $newRefreshToken
-        ]
+        $tokens
     );
 
 } catch (Throwable $e) {

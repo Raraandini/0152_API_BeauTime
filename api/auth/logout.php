@@ -1,13 +1,16 @@
-
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/jwt.php';
 
-// Memastikan method POST
+// Memeriksa metode HTTP
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendResponse(405, false, 'Method tidak diizinkan');
+    sendResponse(
+        405,
+        false,
+        'Method tidak diizinkan'
+    );
 }
 
 // Mengambil data JSON
@@ -15,8 +18,11 @@ $data = getJsonInput();
 
 $refreshToken = $data['refresh_token'] ?? '';
 
-// Validasi input
-if (!is_string($refreshToken) || trim($refreshToken) === '') {
+// Validasi input Refresh Token
+if (
+    !is_string($refreshToken) ||
+    trim($refreshToken) === ''
+) {
     sendResponse(
         400,
         false,
@@ -26,10 +32,13 @@ if (!is_string($refreshToken) || trim($refreshToken) === '') {
 
 try {
 
-    // Validasi refresh token
+    // Memvalidasi Refresh Token JWT
     $payload = verifyJwt($refreshToken, 'refresh');
 
-    if ($payload === false || empty($payload['id_user'])) {
+    if (
+        $payload === false ||
+        empty($payload['id_user'])
+    ) {
         sendResponse(
             401,
             false,
@@ -37,7 +46,7 @@ try {
         );
     }
 
-    // Menghapus refresh token yang sesuai dari database
+    // Mencabut Refresh Token sesi pengguna
     $stmt = $pdo->prepare(
         "UPDATE `user`
          SET refresh_token = NULL
@@ -50,7 +59,7 @@ try {
         hash('sha256', $refreshToken)
     ]);
 
-    // Memastikan token berhasil dihapus
+    // Memastikan Refresh Token berhasil dihapus
     if ($stmt->rowCount() !== 1) {
         sendResponse(
             401,
@@ -59,7 +68,7 @@ try {
         );
     }
 
-    // Response logout berhasil
+    // Mengirimkan respons logout berhasil
     sendResponse(
         200,
         true,
@@ -68,6 +77,7 @@ try {
 
 } catch (Throwable $e) {
 
+    // Mencatat kesalahan server
     error_log($e->getMessage());
 
     sendResponse(
