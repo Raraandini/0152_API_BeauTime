@@ -8,7 +8,7 @@ USE beautime_db;
 CREATE TABLE IF NOT EXISTS `user` (
     id_user INT AUTO_INCREMENT PRIMARY KEY,
     nama VARCHAR(100) NOT NULL,
-    email VARCHAR(150) NOT NULL UNIQUE,
+    email VARCHAR(100) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     no_hp VARCHAR(20) NOT NULL,
     role ENUM('admin', 'pelanggan')
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS layanan_treatment (
     id_layanan INT AUTO_INCREMENT PRIMARY KEY,
     nama_layanan VARCHAR(100) NOT NULL,
     deskripsi TEXT NOT NULL,
-    harga DECIMAL(12,2) NOT NULL,
+    harga DECIMAL(10,2) NOT NULL,
     durasi_menit INT NOT NULL
 ) ENGINE=InnoDB;
 

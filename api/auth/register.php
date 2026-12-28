@@ -1,37 +1,55 @@
-
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../helpers/validation.php';
 
+// Memeriksa metode HTTP
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendResponse(405, false, 'Method tidak diizinkan');
+    header('Allow: POST');
+
+    sendResponse(
+        405,
+        false,
+        'Method tidak diizinkan'
+    );
 }
 
+// Mengambil data JSON
 $data = getJsonInput();
 
+// Validasi data registrasi sesuai FR-AUTH-001
 $profile = validateProfileInput($data);
 $password = validatePassword($data['password'] ?? '');
 
 try {
 
+    // Memeriksa ketersediaan email
     $stmt = $pdo->prepare(
-        "SELECT id_user FROM `user`
+        "SELECT id_user
+         FROM `user`
          WHERE email = ?"
     );
 
-    $stmt->execute([$profile['email']]);
+    $stmt->execute([
+        $profile['email']
+    ]);
 
     if ($stmt->fetch()) {
-        sendResponse(409, false, 'Email sudah terdaftar');
+        sendResponse(
+            409,
+            false,
+            'Email sudah terdaftar'
+        );
     }
 
+    // Hashing password sesuai NFR-SEC-001
     $passwordHash = password_hash(
         $password,
         PASSWORD_DEFAULT
     );
 
+    // Menyimpan akun baru sebagai pelanggan
     $stmt = $pdo->prepare(
         "INSERT INTO `user`
          (nama, email, password_hash, no_hp, role)
@@ -45,6 +63,7 @@ try {
         $profile['no_hp']
     ]);
 
+    // Mengirimkan hasil registrasi
     sendResponse(
         201,
         true,
@@ -60,13 +79,19 @@ try {
 
 } catch (Throwable $e) {
 
+    // Menangani duplikasi email
     if (
         $e instanceof PDOException &&
-        ($e->errorInfo[1] ?? 0) == 1062
+        (int) ($e->errorInfo[1] ?? 0) === 1062
     ) {
-        sendResponse(409, false, 'Email sudah terdaftar');
+        sendResponse(
+            409,
+            false,
+            'Email sudah terdaftar'
+        );
     }
 
+    // Mencatat kesalahan server
     error_log($e->getMessage());
 
     sendResponse(
