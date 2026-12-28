@@ -1,40 +1,66 @@
-
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
+require_once __DIR__ . '/../../helpers/validation.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 
+// Memastikan method GET
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    sendResponse(405, false, 'Method tidak diizinkan');
+    header('Allow: GET');
+
+    sendResponse(
+        405,
+        false,
+        'Method tidak diizinkan'
+    );
 }
 
+// Memeriksa autentikasi admin dan pelanggan
 requireAuth();
 
-$id = filter_var(
-    $_GET['id_layanan'] ?? null,
-    FILTER_VALIDATE_INT
+// Mengambil dan memvalidasi ID layanan
+$idLayanan = positiveInt(
+    $_GET['id_layanan'] ?? null
 );
 
-if (!$id || $id < 1) {
-    sendResponse(400, false, 'ID layanan tidak valid');
+if ($idLayanan === null) {
+    sendResponse(
+        400,
+        false,
+        'ID layanan tidak valid'
+    );
 }
 
 try {
 
+    // Mengambil detail layanan berdasarkan ID
     $stmt = $pdo->prepare(
-        "SELECT * FROM layanan_treatment
+        "SELECT
+            id_layanan,
+            nama_layanan,
+            deskripsi,
+            harga,
+            durasi_menit
+         FROM layanan_treatment
          WHERE id_layanan = ?"
     );
 
-    $stmt->execute([$id]);
+    $stmt->execute([$idLayanan]);
 
+    // Mengambil satu data layanan
     $layanan = $stmt->fetch(PDO::FETCH_ASSOC);
 
+    // Memeriksa keberadaan layanan
     if (!$layanan) {
-        sendResponse(404, false, 'Layanan tidak ditemukan');
+        sendResponse(
+            404,
+            false,
+            'Layanan tidak ditemukan'
+        );
     }
 
+    // Mengirim respons detail layanan
     sendResponse(
         200,
         true,
@@ -44,8 +70,10 @@ try {
 
 } catch (Throwable $e) {
 
+    // Mencatat kesalahan pada log server
     error_log($e->getMessage());
 
+    // Mengirim respons kesalahan server
     sendResponse(
         500,
         false,

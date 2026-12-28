@@ -1,87 +1,83 @@
-
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
+require_once __DIR__ . '/../../helpers/validation.php';
 require_once __DIR__ . '/../../middleware/role.php';
 
+// Memastikan method POST
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendResponse(405, false, 'Method tidak diizinkan');
-}
+    header('Allow: POST');
 
-requireRole('admin');
-
-$data = getJsonInput();
-
-$nama = $data['nama_layanan'] ?? '';
-$deskripsi = $data['deskripsi'] ?? '';
-$harga = $data['harga'] ?? null;
-
-$durasi = filter_var(
-    $data['durasi_menit'] ?? null,
-    FILTER_VALIDATE_INT
-);
-
-if (
-    !is_string($nama) ||
-    !is_string($deskripsi) ||
-    trim($nama) === '' ||
-    trim($deskripsi) === ''
-) {
     sendResponse(
-        400,
+        405,
         false,
-        'Nama dan deskripsi layanan wajib diisi'
+        'Method tidak diizinkan'
     );
 }
 
-$nama = trim($nama);
-$deskripsi = trim($deskripsi);
+// Memastikan hak akses admin
+requireRole('admin');
 
-if (
-    !is_numeric($harga) ||
-    !is_finite((float) $harga) ||
-    $harga <= 0
-) {
-    sendResponse(400, false, 'Harga tidak valid');
-}
-
-if (!$durasi || $durasi < 1) {
-    sendResponse(400, false, 'Durasi tidak valid');
-}
+// Mengambil data JSON
+$data = getJsonInput();
 
 try {
 
+    // Validasi data layanan perawatan
+    $layanan = validateLayananInput($data);
+
+    // Menambahkan layanan perawatan ke database
     $stmt = $pdo->prepare(
         "INSERT INTO layanan_treatment
-         (nama_layanan, deskripsi, harga, durasi_menit)
-         VALUES (?, ?, ?, ?)"
+        (
+            nama_layanan,
+            deskripsi,
+            harga,
+            durasi_menit
+        )
+        VALUES (?, ?, ?, ?)"
     );
 
     $stmt->execute([
-        $nama,
-        $deskripsi,
-        $harga,
-        $durasi
+        $layanan['nama_layanan'],
+        $layanan['deskripsi'],
+        $layanan['harga'],
+        $layanan['durasi_menit']
     ]);
 
+    // Mengambil ID layanan yang baru ditambahkan
+    $idLayanan = (int) $pdo->lastInsertId();
+
+    // Mengirim respons berhasil
     sendResponse(
         201,
         true,
         'Layanan berhasil ditambahkan',
         [
-            'id_layanan' => (int) $pdo->lastInsertId(),
-            'nama_layanan' => $nama,
-            'deskripsi' => $deskripsi,
-            'harga' => (float) $harga,
-            'durasi_menit' => $durasi
+            'id_layanan' => $idLayanan,
+            'nama_layanan' => $layanan['nama_layanan'],
+            'deskripsi' => $layanan['deskripsi'],
+            'harga' => $layanan['harga'],
+            'durasi_menit' => $layanan['durasi_menit']
         ]
+    );
+
+} catch (InvalidArgumentException $e) {
+
+    // Menangani kesalahan validasi input
+    sendResponse(
+        400,
+        false,
+        $e->getMessage()
     );
 
 } catch (Throwable $e) {
 
+    // Mencatat kesalahan pada log server
     error_log($e->getMessage());
 
+    // Mengirim respons kesalahan server
     sendResponse(
         500,
         false,

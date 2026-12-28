@@ -1,77 +1,46 @@
-
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/response.php';
+require_once __DIR__ . '/../../helpers/validation.php';
 require_once __DIR__ . '/../../middleware/role.php';
 
+// Memastikan method PUT
 if ($_SERVER['REQUEST_METHOD'] !== 'PUT') {
-    sendResponse(405, false, 'Method tidak diizinkan');
-}
+    header('Allow: PUT');
 
-requireRole('admin');
-
-$data = getJsonInput();
-
-$id = filter_var(
-    $data['id_layanan'] ?? null,
-    FILTER_VALIDATE_INT
-);
-
-$nama = $data['nama_layanan'] ?? '';
-$deskripsi = $data['deskripsi'] ?? '';
-$harga = $data['harga'] ?? null;
-
-$durasi = filter_var(
-    $data['durasi_menit'] ?? null,
-    FILTER_VALIDATE_INT
-);
-
-if (!$id || $id < 1) {
-    sendResponse(400, false, 'ID layanan tidak valid');
-}
-
-if (
-    !is_string($nama) ||
-    !is_string($deskripsi) ||
-    trim($nama) === '' ||
-    trim($deskripsi) === ''
-) {
     sendResponse(
-        400,
+        405,
         false,
-        'Nama dan deskripsi layanan wajib diisi'
+        'Method tidak diizinkan'
     );
 }
 
-$nama = trim($nama);
-$deskripsi = trim($deskripsi);
+// Memastikan hak akses admin
+requireRole('admin');
 
-if (
-    !is_numeric($harga) ||
-    !is_finite((float) $harga) ||
-    $harga <= 0
-) {
-    sendResponse(400, false, 'Harga tidak valid');
-}
+// Mengambil data JSON
+$data = getJsonInput();
 
-if (!$durasi || $durasi < 1) {
-    sendResponse(400, false, 'Durasi tidak valid');
+// Validasi ID layanan
+$idLayanan = positiveInt(
+    $data['id_layanan'] ?? null
+);
+
+if ($idLayanan === null) {
+    sendResponse(
+        400,
+        false,
+        'ID layanan tidak valid'
+    );
 }
 
 try {
 
-    $stmt = $pdo->prepare(
-        "SELECT id_layanan FROM layanan_treatment
-         WHERE id_layanan = ?"
-    );
+    // Validasi data layanan perawatan
+    $layanan = validateLayananInput($data);
 
-    $stmt->execute([$id]);
-
-    if (!$stmt->fetch()) {
-        sendResponse(404, false, 'Layanan tidak ditemukan');
-    }
-
+    // Memperbarui data layanan perawatan
     $stmt = $pdo->prepare(
         "UPDATE layanan_treatment
          SET nama_layanan = ?,
@@ -82,30 +51,62 @@ try {
     );
 
     $stmt->execute([
-        $nama,
-        $deskripsi,
-        $harga,
-        $durasi,
-        $id
+        $layanan['nama_layanan'],
+        $layanan['deskripsi'],
+        $layanan['harga'],
+        $layanan['durasi_menit'],
+        $idLayanan
     ]);
 
+    // Memeriksa keberadaan layanan jika tidak ada perubahan
+    if ($stmt->rowCount() === 0) {
+
+        $stmt = $pdo->prepare(
+            "SELECT id_layanan
+             FROM layanan_treatment
+             WHERE id_layanan = ?"
+        );
+
+        $stmt->execute([$idLayanan]);
+
+        if ($stmt->fetchColumn() === false) {
+            sendResponse(
+                404,
+                false,
+                'Layanan tidak ditemukan'
+            );
+        }
+    }
+
+    // Mengirim respons berhasil
     sendResponse(
         200,
         true,
         'Layanan berhasil diperbarui',
         [
-            'id_layanan' => $id,
-            'nama_layanan' => $nama,
-            'deskripsi' => $deskripsi,
-            'harga' => (float) $harga,
-            'durasi_menit' => $durasi
+            'id_layanan' => $idLayanan,
+            'nama_layanan' => $layanan['nama_layanan'],
+            'deskripsi' => $layanan['deskripsi'],
+            'harga' => $layanan['harga'],
+            'durasi_menit' => $layanan['durasi_menit']
         ]
+    );
+
+} catch (InvalidArgumentException $e) {
+
+    // Menangani kesalahan validasi input
+    sendResponse(
+        400,
+        false,
+        $e->getMessage()
     );
 
 } catch (Throwable $e) {
 
+    // Mencatat kesalahan pada log server
     error_log($e->getMessage());
 
+    // Mengirim respons kesalahan server
     sendResponse(
         500,
         false,
