@@ -153,4 +153,28 @@ Gunakan tanggal `YYYY-MM-DD` dan jam `HH:MM:SS` dalam WIB. Untuk mencoba reserva
 - **23 Des 2026** — Menambahkan pemeriksaan hak akses, validasi data pengguna, logout, dan profil aktif.
 - **24 Des 2026** — Menambahkan pemeriksaan server, pengelolaan layanan, validasi jadwal, dan penguncian slot.
 
+### 25 Desember 2026 — Jadwal, reservasi, dan pengguna
+
+- Menambahkan pengelolaan jadwal, pencarian berdasarkan tanggal, dan pemeriksaan slot melalui `tests/cek-jadwal.php`.
+- Menghubungkan pemesanan dengan penerbitan nomor antrean, pencarian, pembaruan status, dan pembatalan oleh pemilik.
+- Melengkapi pengelolaan akun, pembaruan profil, dan perubahan kata sandi. Menyamakan zona waktu PHP dan MySQL ke WIB serta mengecualikan berkas IDE dari Git.
+
+
+### 28 Desember 2026 — Penyempurnaan Backend dan Penyesuaian SRS
+
+- **Autentikasi dan keamanan** — Menyempurnakan validasi JWT, identitas sesi, rotasi refresh token, logout, dan pembatasan hak akses pengguna.
+- **Validasi dan database** — Menyesuaikan validasi input pengguna, batas email `VARCHAR(100)`, dan harga layanan `DECIMAL(10,2)` berdasarkan SRS.
+- **Layanan perawatan** — Menyempurnakan operasi CRUDS, validasi harga, durasi, serta pencarian berdasarkan nama layanan.
+- **Jadwal operasional** — Memperbaiki validasi dan penyaringan slot waktu yang tersedia bagi pelanggan.
+- **Reservasi** — Menyempurnakan detail, riwayat, dan pencarian reservasi berdasarkan hak akses Admin dan Pelanggan.
+- **Pengelolaan pelanggan** — Memperbaiki validasi data, pencarian pelanggan, dan perlindungan riwayat reservasi saat penghapusan akun.
+- **Konfigurasi server** — Merapikan konfigurasi database dan endpoint pemeriksaan kesehatan REST API.
+
+**Pengujian backend**
+
+- Seluruh file PHP berhasil melewati pemeriksaan sintaks menggunakan `php -l`.
+- Pemeriksaan koneksi database, database locking, struktur tabel, validasi tanggal, dan pembacaan jadwal melalui `tests/cek-jadwal.php` berhasil.
+
+**Pengujian berikutnya** — Verifikasi autentikasi JWT, otorisasi, CRUDS, pencegahan pemesanan ganda, dan pembatalan reservasi melalui Postman.
+
 </details>
