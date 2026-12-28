@@ -1,4 +1,3 @@
-
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
@@ -6,10 +5,16 @@ require_once __DIR__ . '/../../helpers/response.php';
 require_once __DIR__ . '/../../middleware/role.php';
 require_once __DIR__ . '/../../helpers/validation.php';
 
+// Validasi metode HTTP
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendResponse(405, false, 'Method tidak diizinkan');
+    sendResponse(
+        405,
+        false,
+        'Method tidak diizinkan'
+    );
 }
 
+// Hanya admin yang dapat menambahkan pelanggan
 requireRole('admin');
 
 $data = getJsonInput();
@@ -21,7 +26,9 @@ $nama = $profile['nama'];
 $email = $profile['email'];
 $noHp = $profile['no_hp'];
 
-$password = validatePassword($data['password'] ?? '');
+$password = validatePassword(
+    $data['password'] ?? ''
+);
 
 try {
 
@@ -34,10 +41,14 @@ try {
     $stmt->execute([$email]);
 
     if ($stmt->fetch()) {
-        sendResponse(409, false, 'Email sudah terdaftar');
+        sendResponse(
+            409,
+            false,
+            'Email sudah terdaftar'
+        );
     }
 
-    // Mengenkripsi password dengan hashing
+    // Melakukan hashing password
     $passwordHash = password_hash(
         $password,
         PASSWORD_DEFAULT
@@ -72,11 +83,16 @@ try {
 
 } catch (Throwable $e) {
 
+    // Menangani duplikasi email
     if (
         $e instanceof PDOException &&
         ($e->errorInfo[1] ?? 0) == 1062
     ) {
-        sendResponse(409, false, 'Email sudah terdaftar');
+        sendResponse(
+            409,
+            false,
+            'Email sudah terdaftar'
+        );
     }
 
     error_log($e->getMessage());
