@@ -47,7 +47,14 @@ function validateProfileInput($data)
             'Nama maksimal 100 karakter'
         );
     }
-
+// Validasi karakter nama lengkap
+if (!preg_match('/^\p{L}+(?: +\p{L}+)*$/uD', $nama)) {
+    sendResponse(
+        400,
+        false,
+        'Nama lengkap hanya boleh berisi huruf dan spasi'
+    );
+}
     // Validasi panjang email sesuai SRS
     if (mb_strlen($email, 'UTF-8') > 100) {
         sendResponse(
